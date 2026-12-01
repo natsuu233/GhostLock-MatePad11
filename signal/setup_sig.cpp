@@ -4,11 +4,10 @@
 #include <memory>
 #include <csignal>
 #include <unistd.h>
-#include <bits/types/stack_t.h>
 #include <sys/mman.h>
 #include "../tools.h"
 #include "../const.h"
-#include <sys/stat.h>
+#include <sys/syscall.h>
 static Print print("setup_sig");
 void setup_store() {
     store_fd = open(STORE_PATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -51,10 +50,7 @@ void setup_altstack() {
             exit(1);
         }
         check_mode = true;
-        syscall(SYS_tgkill, getpid(), my_tid(), SIGUSR1);
-        while (sigframe == 0) { //注意信号handler是异步的
-            asm("yield");
-        }
+        syscall(__NR_tgkill, getpid(), my_tid(), SIGUSR1);//给自己发信号（在waiter线程内调用本函数，见Prim::waiter()）
         check_mode = false;
         unsigned int pgoff = sigframe & 0xFFFUL;
         if (pgoff != WANT_PGOFF) {

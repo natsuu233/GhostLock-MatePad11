@@ -7,10 +7,8 @@
 #include <fstream>
 #include "../prim/prim.h"
 #include "misc.h"
-
 #include <sys/wait.h>
-// 换 cred 不增引用，异常退出会让 init_cred.usage −1~−2，
-// 掉到 0 释放静态 init_cred ⇒ 内核崩。所以同次开机最好只改一次SELinux策略
+#include "../prim2/prim2.h"
 void gate(Print &print) {
     std::string store_bid, bid;
     std::ofstream("/data/local/tmp/store_boot_id", std::ios::app).close(); //不存在则创建
@@ -27,7 +25,7 @@ void gate(Print &print) {
     }
     ifs >> bid;
     if (store_bid == bid) {
-        print("本次启动跑过exp且init_cred异常退出，引用计数减少，请重启设备恢复引用计数");
+        print("本次启动跑过exp，建议重启再跑，防止奇奇怪怪的问题");
         exit(1);
     }
 }
@@ -142,4 +140,41 @@ void clean_child(pid_t child_pid, unsigned long child_task, ShareMem *sh) {
         print("waitpid失败：",strerror(errno));
     }
     else print("waitpid成功");
+}
+
+void usage_fix() {
+    Print print("usage修复");
+    //调试用，因为构造较复杂，单独看输出
+    print("构造Prim2...");
+    Prim2::getInstance();
+
+    print("清零槽区");
+    for (unsigned long addr = LINK_LOCK_START + kaslr_slide; addr < LINK_LOCK_START + kaslr_slide + (LINK_SLOT_MAX + 1) * LINK_SLOT_SIZE; addr += 8) {
+        Prim2::getInstance().write_rt(addr, 0, true);
+    }
+    SLOT = 0;
+
+    //多次su进程退出，usage减少->本来就不到10->内核别的进程还在用->崩溃
+    print("把init_cred的引用计数usage改到INT_MAX");
+    std::vector<unsigned long> data;
+    //usage在+0
+    Prim2::getInstance().read_rt(LINK_INIT_CRED + kaslr_slide, data, 1);
+    //atomic_t是int
+    auto t_usage = (int)(0xfffffffful & data[0]);
+    auto t_usagep4 = (unsigned int)((0xfffffffful << 32ul) & data[0]);
+    print("usage = ",t_usage," usage+4 = ", t_usagep4);
+    if (t_usage > 10 || t_usage <= 0) {
+        print("usage异常，应该在 (0, 10)");
+        exit(1);
+    }
+    //把usage改成INT_MAX：直接置低32位，保留高32位（cred 结构里 usage 后面紧跟的字段/填充不能乱踩）
+    unsigned long new_data = (data[0] & 0xffffffff00000000ul) | 0x7ffffffful;
+    Prim2::getInstance().write_rt(LINK_INIT_CRED + kaslr_slide, new_data);
+    data = {};
+    //复读
+    Prim2::getInstance().read_rt(LINK_INIT_CRED + kaslr_slide, data, 1);
+    if ((data[0] & 0xfffffffful) != (unsigned long)std::bit_cast<unsigned int>(INT_MAX)) {
+        print("复读usage不对 = ", data[0] & 0xfffffffful);
+        exit(1);
+    }
 }

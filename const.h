@@ -9,6 +9,7 @@ inline std::vector<std::vector<unsigned long>> waiter_layout(WAITER_LAYOUT_CNT);
 
 // out-qemu 常量族。真机在init_addr()修改。
 constexpr unsigned long LINK_DATA_START  = 0xffffff800b400000UL;  // _sdata
+constexpr unsigned long LINK_DATA_STOP   = 0xffffff800b745000;  // _edata
 inline unsigned long LINK_BSS_START      = 0xffffff800b745000UL;  // __bss_start
 inline unsigned long LINK_BSS_STOP       = 0xffffff800c3a9000UL;  // __bss_stop
 constexpr unsigned long LINK_TEXT        = 0xffffff8008080000UL;  // _text

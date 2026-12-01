@@ -3,10 +3,16 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include "../tools.h"
 //读写原语类
 class Prim {
 public:
     static Prim& getInstance() {
+        if (dontuse) {
+            Print print("PrimGetIns");
+            print("已经显式析构，类不可用");
+            exit(1);
+        }
         static Prim instance;
         return instance;
     }
@@ -19,6 +25,8 @@ public:
     void read_link(unsigned long addr, std::vector<unsigned long> &data, unsigned long n, int layout);
     //调用者需确保 *val 前8(layout=0)/8-16字节(layout=1)可写，否则崩溃
     void write_link(unsigned long addr, unsigned long val, int layout);
+    //显式析构
+    void derive_now();
 private:
     //触发死锁和消费的3线程
     void waiter();
@@ -39,12 +47,11 @@ private:
     bool place_stack{}, cleanup{};
     std::mutex cv_mtx{};
     //无锁写原语，给read_p用
-    void write_link_no_lock(unsigned long addr, unsigned long val, int layout);
-    //用户态接口的原始内存转储，n单位是8字节
-    std::vector<unsigned long> get_api(unsigned long n);
+    void write_link_no_lock(unsigned long addr, unsigned long val, int layout, Print &print);
 
     Prim();
     ~Prim();
+    inline static bool dontuse;
     //系统调用
     long lock_pi(int *uaddr);
     long unlock_pi(int *uaddr);

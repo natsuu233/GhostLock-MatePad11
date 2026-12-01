@@ -42,3 +42,5 @@ inline int is_kptr(unsigned long v) {
 }
 //传入当前task_struct（运行时地址），读取comm前8字节和tasks.prev，寄生写落点是sched_info.pcount，风险低
 void read_comm_prev(unsigned long task, unsigned long &comm, unsigned long &prev_list_head);
+//读原语目标地址的原始内存转储，n单位是8字节
+std::vector<unsigned long> get_api(unsigned long n);

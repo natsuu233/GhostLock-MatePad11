@@ -3,12 +3,12 @@
 #include <cstring>
 #include <thread>
 #include <unistd.h>
-#include <ctime>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <fstream>
 #include "const.h"
 #include "prim/prim.h"
+#include <sys/syscall.h>
 using std::cout, std::dec, std::endl, std::hex;
 unsigned long rdcntfrq() {
     unsigned long v;
@@ -27,7 +27,7 @@ void pstr(const char *s) {
 }
 
 long my_tid() {
-    return syscall(SYS_gettid);
+    return syscall(__NR_gettid);
 }
 
 void mysleep(int ms) {
@@ -39,7 +39,7 @@ void ptime() {
     if (stat("/proc/self/exe", &sb) != 0) return;
     tm t{};
     localtime_r(&sb.st_mtime, &t);
-    printf("文件时间(GMT+8)：%02d:%02d\n", t.tm_hour+8, t.tm_min);
+    printf("文件时间：%02d:%02d\n", t.tm_hour, t.tm_min);
 }
 
 void selfCheck() {
@@ -121,4 +121,38 @@ unsigned long read_1_rt(unsigned long addr) {
 
 void write_1_rt(unsigned long addr, unsigned long val) {
     Prim::getInstance().write_link(addr - kaslr_slide, val - kaslr_slide, 1);
+}
+
+std::vector<unsigned long> get_api(unsigned long n) {
+    //警告：内存不一定够用，n别设太大了
+    using std::cout, std::endl, std::hex, std::string, std::vector;
+    Print print("GetAPI");
+    string path = "/proc/sys/net/ipv4/tcp_mem";
+    std::ifstream ifs(path);
+    vector<unsigned long> v;
+    v.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        string buf;
+        if (std::getline(ifs, buf, '\t')) {
+            v.push_back(stoul(buf));
+        }
+        else {
+            print("getline出错：");
+            if (ifs.eof()) {
+                print("已经是文件末尾");
+            }
+            else if (ifs.bad()) {
+                print("严重错误，如底层IO故障");
+            }
+            else if (ifs.fail()) {
+                print("格式化/其他失败");
+            }
+            exit(1);
+        }
+    }
+    if (v.empty()) {
+        print("接口数据为空");
+        exit(1);
+    }
+    return v;
 }

@@ -2,23 +2,25 @@
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
-#include <ctime>
 #include <thread>
-#include <csignal>
-#include <linux/futex.h>
 #include "../const.h"
 #include "../tools.h"
+#include <sys/syscall.h>
 using std::cout, std::dec, std::hex, std::endl;
 void Prim::read_link(unsigned long addr, std::vector<unsigned long> &data, unsigned long n, int layout) {
     std::lock_guard ul(rw_mtx);
-    Print print("read_p");
+    Print print("rb_read");
+    if (layout == 2) {
+        print("2号布局不可用于读原语");
+        exit(1);
+    }
     //上次读的位置不用再写
     if (addr == addr_last_read && layout == layout_last_read) {
         data = get_api(n);
         return;
     }
     //新位置消耗一个槽
-    write_link_no_lock(LINK_TCPMEM_DATA, addr, layout);
+    write_link_no_lock(LINK_TCPMEM_DATA, addr, layout, print);
     data = get_api(n);
     addr_last_read = addr;
     layout_last_read = layout;
@@ -26,11 +28,25 @@ void Prim::read_link(unsigned long addr, std::vector<unsigned long> &data, unsig
 
 void Prim::write_link(unsigned long addr, unsigned long val, int layout) {
     std::lock_guard lg(rw_mtx);
-    write_link_no_lock(addr, val, layout);
+    Print print("rb_write");
+    write_link_no_lock(addr, val, layout, print);
 }
 
-void Prim::write_link_no_lock(unsigned long addr, unsigned long val, int layout) {
-    Print print("write_p");
+void Prim::derive_now() {
+    dontuse = true;
+    Print print("Prim显式析构");
+    {
+        std::lock_guard lg(cv_mtx);
+        cleanup = true;
+    }
+    cv.notify_all();
+    if (w.joinable()) w.join();
+    if (o.joinable()) o.join();
+    cout << dec;
+    print("同次开机下次运行请设置SLOT=",SLOT);
+}
+
+void Prim::write_link_no_lock(unsigned long addr, unsigned long val, int layout, Print &print) {
     VICTIM = addr + kaslr_slide;
     PAYLOAD = val + kaslr_slide;
     if (layout == 2) PAYLOAD = 0;
@@ -68,11 +84,13 @@ Prim::Prim() {
     //触发waiter悬垂指针
     errno = 0;
     long r = cmp_requeue_pi(&f_wait, &f_target, 0); //触发死锁并回滚
-    if (r < 0 && errno != EDEADLK) {
+    if (r < 0 && errno == EDEADLK) {
+        print("-EDEADLK 触发成功");
+    }
+    else {
         print("没拿到 -EDEADLK：CMP_REQUEUE_PI 返回", r, " 错误信息：", strerror(errno));
         exit(1);
     }
-    print("-EDEADLK 触发成功");
     //读这个环境变量一定要在读w_door前，不然窗口会变长，DELTA无效
     if (auto p = getenv("DELTA")) {
         delay_us = std::stoi(p);//单位是微秒
@@ -117,7 +135,7 @@ void Prim::waiter() {
         place_stack = false;
         ul.unlock();
         setup_altstack();
-        syscall(SYS_tgkill, getpid(), my_tid(), SIGUSR1); //涂完后自动设w_done
+        syscall(__NR_tgkill, getpid(), my_tid(), SIGUSR1); //涂完后自动设w_done
         // 消费期间严禁发syscall
     }
     //收尾，防止内核读到悬垂waiter崩溃

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 project(GhostLock)
 
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "$ENV{HOME}/ghostlock/pad-res/share")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "$ENV{HOME}/ghostlock/share")
 
 add_executable(poc main.cpp
         tools.cpp
@@ -14,5 +14,6 @@ add_executable(poc main.cpp
         selinux/parent.cpp
         selinux/misc.cpp
         prim/misc.cpp
-        selinux/child.cpp)
+        selinux/child.cpp
+        prim2/prim2.cpp)
 target_link_options(poc PRIVATE -static)

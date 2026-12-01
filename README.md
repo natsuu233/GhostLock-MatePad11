@@ -16,7 +16,7 @@ GhostLock (CVE-2026-43499) is a long-standing kernel vulnerability. This reposit
 
 | Device | System | Kernel |
 | --- | --- | --- |
-| Huawei MatePad 11 2021 (DBY-W09) | HarmonyOS 4.2.0.213 | 4.19.157 |
+| Huawei MatePad 11 2021 (DBY-W09) | HarmonyOS 4.2.0.213 (C00E100R1P5) | 4.19.157 |
 
 Other devices/versions require porting and offset calibration. No compatibility is guaranteed.
 
@@ -30,7 +30,7 @@ See the docs for environment setup, kernel build, initramfs, QEMU lab, and devic
 This README intentionally does not provide a one-command “universal root” path.
 
 ## Credits
-Thanks to DeepSeek / GLM and the referenced official write-ups.
+Thanks to DeepSeek / GLM / GPT / Grok and the referenced official write-ups.
 
 See docs/ for the full reference list.
 
